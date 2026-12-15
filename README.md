@@ -8,8 +8,12 @@ Note: It's a work in progress, it should work but it may have some bugs and brea
 
 # Features
 
-- Gets all accounts balance and set it as sensors
+- Gets all accounts balance and set it as sensors (with off-budget/closed flags, transaction count and last transaction date as attributes)
 - Gets all budgets and set the current month as sensors (last month and total are set as extra attributes)
+- Aggregate sensors: net worth (with on/off-budget totals), total budgeted this month, total spent this month, overspent category count
+- Connection health binary sensor (problem state with error classification, reconnect count, update interval and last update duration as attributes)
+- Last successful sync and last sync attempt timestamp sensors, so silent staleness is easy to alert on
+- `actualbudget.bank_sync` and `actualbudget.budget_sync` actions to trigger syncs on demand
 
 # Installation
 

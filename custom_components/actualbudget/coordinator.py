@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 import logging
+import time
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .actualbudget import ActualBudget, BudgetData
+from .actualbudget import ActualBudget, BudgetData, classify_error
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -27,7 +28,15 @@ class ActualBudgetCoordinator(DataUpdateCoordinator[BudgetData]):
         )
         self.api = api
         self.last_refresh: datetime | None = None
+        self.last_attempt: datetime | None = None
+        self.last_update_duration: float | None = None
+        self.last_error: str | None = None
         self.syncing: bool = False
+
+    @property
+    def reconnect_count(self) -> int:
+        """Number of times a new Actual session had to be established."""
+        return self.api.reconnect_count
 
     def set_syncing(self, value: bool) -> None:
         """Update the syncing flag and push to listeners immediately."""
@@ -37,9 +46,15 @@ class ActualBudgetCoordinator(DataUpdateCoordinator[BudgetData]):
         self.async_update_listeners()
 
     async def _async_update_data(self) -> BudgetData:
+        self.last_attempt = datetime.now(timezone.utc)
+        started = time.monotonic()
         try:
             data = await self.api.fetch_all()
         except Exception as err:
+            self.last_error = classify_error(err)
+            self.last_update_duration = time.monotonic() - started
             raise UpdateFailed(f"Error fetching ActualBudget data: {err}") from err
         self.last_refresh = datetime.now(timezone.utc)
+        self.last_update_duration = time.monotonic() - started
+        self.last_error = None
         return data

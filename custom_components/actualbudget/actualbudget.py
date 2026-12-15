@@ -10,7 +10,10 @@ import logging
 import threading
 from typing import Any, Dict, List, Mapping
 
+from sqlalchemy import func
+
 from actual import Actual
+from actual.database import Transactions
 from actual.exceptions import (
     AuthorizationError,
     InvalidFile,
@@ -67,6 +70,21 @@ class Account:
     balance: Decimal
     off_budget: bool = False
     closed: bool = False
+    transaction_count: int | None = None
+    last_transaction_date: str | None = None
+
+
+def classify_error(err: BaseException) -> str:
+    """Map an exception to the connection error taxonomy used by config flow."""
+    if isinstance(err, SSLError):
+        return "failed_ssl"
+    if isinstance(err, ConnectionError):
+        return "failed_connection"
+    if isinstance(err, AuthorizationError):
+        return "failed_auth"
+    if isinstance(err, (UnknownFileId, InvalidFile, InvalidZipFile)):
+        return "failed_file"
+    return "unknown"
 
 
 @dataclass
@@ -95,6 +113,7 @@ class ActualBudget:
         self.actual: Actual | None = None
         self.file_id = None
         self.session_started_at = datetime.datetime.now()
+        self.reconnect_count: int = 0
         self._lock = threading.RLock()
 
     def _ensure_session(self):
@@ -122,6 +141,7 @@ class ActualBudget:
         if not self.actual:
             self.actual = self._create_session()
             self.session_started_at = now
+            self.reconnect_count += 1
 
         return self.actual.session
 
@@ -165,6 +185,10 @@ class ActualBudget:
                     balance=account.balance,
                     off_budget=bool(account.offbudget),
                     closed=bool(account.closed),
+                    transaction_count=self._transaction_count(session, account.id),
+                    last_transaction_date=self._last_transaction_date(
+                        session, account.id
+                    ),
                 )
 
             budgets_by_name: Dict[str, Budget] = {}
@@ -205,6 +229,38 @@ class ActualBudget:
             data.budgets = budgets_by_name
             return data
 
+    # -- transaction stats --------------------------------------------------
+
+    @staticmethod
+    def _transactions_query(session, account_id):
+        query = session.query(Transactions).filter(Transactions.acct == account_id)
+        if hasattr(Transactions, "tombstone"):
+            query = query.filter(Transactions.tombstone == 0)
+        if hasattr(Transactions, "is_parent"):
+            query = query.filter(Transactions.is_parent == 0)
+        return query
+
+    def _transaction_count(self, session, account_id) -> int:
+        return (
+            self._transactions_query(session, account_id)
+            .with_entities(func.count(Transactions.id))
+            .scalar()
+            or 0
+        )
+
+    def _last_transaction_date(self, session, account_id) -> str | None:
+        raw = (
+            self._transactions_query(session, account_id)
+            .with_entities(func.max(Transactions.date))
+            .scalar()
+        )
+        if raw is None:
+            return None
+        try:
+            return datetime.datetime.strptime(str(raw), "%Y%m%d").date().isoformat()
+        except ValueError:
+            return None
+
     # -- sync actions -------------------------------------------------------
 
     async def run_bank_sync(self) -> None:
@@ -238,12 +294,13 @@ class ActualBudget:
                 session = self._ensure_session()
                 if not session:
                     return "failed_file"
-        except SSLError:
-            return "failed_ssl"
-        except ConnectionError:
-            return "failed_connection"
-        except AuthorizationError:
-            return "failed_auth"
-        except (UnknownFileId, InvalidFile, InvalidZipFile):
-            return "failed_file"
+        except (
+            SSLError,
+            ConnectionError,
+            AuthorizationError,
+            UnknownFileId,
+            InvalidFile,
+            InvalidZipFile,
+        ) as err:
+            return classify_error(err)
         return None
