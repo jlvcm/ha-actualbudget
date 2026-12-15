@@ -8,8 +8,13 @@ Note: It's a work in progress, it should work but it may have some bugs and brea
 
 # Features
 
-- Gets all accounts balance and set it as sensors
+- Gets all accounts balance and set it as sensors (with off-budget/closed flags, transaction count and last transaction date as attributes)
 - Gets all budgets and set the current month as sensors (last month and total are set as extra attributes)
+- Aggregate sensors: net worth (with on/off-budget totals), total budgeted this month, total spent this month, overspent category count
+- Connection health binary sensor (problem state with error classification, reconnect count, update interval and last update duration as attributes)
+- Last successful sync and last sync attempt timestamp sensors, so silent staleness is easy to alert on
+- Recent transactions sensor exposing the latest transactions (date, payee, account, amount, category, notes) as attributes for ledger cards
+- `actualbudget.bank_sync` and `actualbudget.budget_sync` actions to trigger syncs on demand
 
 # Installation
 
@@ -44,6 +49,7 @@ Note: If this is not in HACS yet, you can add this repository manually.
 | Password      | Yes       | The password of the Actual Budget API |
 | Encrypt Password | No    | The password to decrypt the Actual Budget file (if set) |
 | File          | Yes       | The file id of the Actual Budget file |
+| Unit          | Yes       | Currency as an ISO 4217 code (e.g. `USD`, `EUR`) so Home Assistant applies currency formatting; common symbols like `$` are translated automatically |
 | Cert          | No        | The certificate to use for the connection, you can set it as 'SKIP' to ignore certificate validation|
 
 Example:

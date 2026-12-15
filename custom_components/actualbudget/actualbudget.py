@@ -10,7 +10,10 @@ import logging
 import threading
 from typing import Any, Dict, List, Mapping
 
+from sqlalchemy import func
+
 from actual import Actual
+from actual.database import Transactions
 from actual.exceptions import (
     AuthorizationError,
     InvalidFile,
@@ -22,6 +25,7 @@ from actual.queries import (
     get_accounts,
     get_budgets,
     get_category,
+    get_transactions,
 )
 from requests.exceptions import ConnectionError, SSLError
 
@@ -31,6 +35,9 @@ from .const import CONFIG_CERT, CONFIG_SKIP_VALIDATE_CERT
 _LOGGER = logging.getLogger(__name__)
 
 SESSION_TIMEOUT = datetime.timedelta(minutes=30)
+
+RECENT_TRANSACTIONS_DAYS = 30
+RECENT_TRANSACTIONS_LIMIT = 25
 
 
 def resolve_cert(data: Mapping[str, Any]) -> str | bool | None:
@@ -67,6 +74,34 @@ class Account:
     balance: Decimal
     off_budget: bool = False
     closed: bool = False
+    transaction_count: int | None = None
+    last_transaction_date: str | None = None
+
+
+def classify_error(err: BaseException) -> str:
+    """Map an exception to the connection error taxonomy used by config flow."""
+    if isinstance(err, SSLError):
+        return "failed_ssl"
+    if isinstance(err, ConnectionError):
+        return "failed_connection"
+    if isinstance(err, AuthorizationError):
+        return "failed_auth"
+    if isinstance(err, (UnknownFileId, InvalidFile, InvalidZipFile)):
+        return "failed_file"
+    return "unknown"
+
+
+@dataclass
+class Transaction:
+    date: str
+    payee: str | None
+    account: str | None
+    amount: float
+    category: str | None = None
+    notes: str | None = None
+    cleared: bool = False
+    pending: bool = False
+    transfer: bool = False
 
 
 @dataclass
@@ -75,6 +110,7 @@ class BudgetData:
 
     accounts: Dict[str, Account] = field(default_factory=dict)
     budgets: Dict[str, Budget] = field(default_factory=dict)
+    recent_transactions: List[Transaction] = field(default_factory=list)
 
 
 class ActualBudget:
@@ -95,6 +131,7 @@ class ActualBudget:
         self.actual: Actual | None = None
         self.file_id = None
         self.session_started_at = datetime.datetime.now()
+        self.reconnect_count: int = 0
         self._lock = threading.RLock()
 
     def _ensure_session(self):
@@ -122,6 +159,7 @@ class ActualBudget:
         if not self.actual:
             self.actual = self._create_session()
             self.session_started_at = now
+            self.reconnect_count += 1
 
         return self.actual.session
 
@@ -165,6 +203,10 @@ class ActualBudget:
                     balance=account.balance,
                     off_budget=bool(account.offbudget),
                     closed=bool(account.closed),
+                    transaction_count=self._transaction_count(session, account.id),
+                    last_transaction_date=self._last_transaction_date(
+                        session, account.id
+                    ),
                 )
 
             budgets_by_name: Dict[str, Budget] = {}
@@ -203,7 +245,69 @@ class ActualBudget:
                     budget.accumulated_balance = Decimal(0)
 
             data.budgets = budgets_by_name
+            data.recent_transactions = self._fetch_recent_transactions(
+                session, today
+            )
             return data
+
+    # -- transaction stats --------------------------------------------------
+
+    @staticmethod
+    def _transactions_query(session, account_id):
+        query = session.query(Transactions).filter(Transactions.acct == account_id)
+        if hasattr(Transactions, "tombstone"):
+            query = query.filter(Transactions.tombstone == 0)
+        if hasattr(Transactions, "is_parent"):
+            query = query.filter(Transactions.is_parent == 0)
+        return query
+
+    def _transaction_count(self, session, account_id) -> int:
+        return (
+            self._transactions_query(session, account_id)
+            .with_entities(func.count(Transactions.id))
+            .scalar()
+            or 0
+        )
+
+    def _last_transaction_date(self, session, account_id) -> str | None:
+        raw = (
+            self._transactions_query(session, account_id)
+            .with_entities(func.max(Transactions.date))
+            .scalar()
+        )
+        if raw is None:
+            return None
+        try:
+            return datetime.datetime.strptime(str(raw), "%Y%m%d").date().isoformat()
+        except ValueError:
+            return None
+
+    def _fetch_recent_transactions(self, session, today) -> List[Transaction]:
+        """Latest parent transactions across all accounts, newest first."""
+        start = today - datetime.timedelta(days=RECENT_TRANSACTIONS_DAYS)
+        rows = get_transactions(
+            session, start_date=start, is_parent=True, include_deleted=False
+        )[:RECENT_TRANSACTIONS_LIMIT]
+        result = []
+        for txn in rows:
+            try:
+                date_str = txn.get_date().isoformat()
+            except (ValueError, TypeError):
+                date_str = str(txn.date)
+            result.append(
+                Transaction(
+                    date=date_str,
+                    payee=txn.payee.name if txn.payee else None,
+                    account=txn.account.name if txn.account else None,
+                    amount=round((txn.amount or 0) / 100, 2),
+                    category=txn.category.name if txn.category else None,
+                    notes=txn.notes or None,
+                    cleared=bool(txn.cleared),
+                    pending=bool(txn.pending),
+                    transfer=bool(txn.transferred_id),
+                )
+            )
+        return result
 
     # -- sync actions -------------------------------------------------------
 
@@ -238,12 +342,13 @@ class ActualBudget:
                 session = self._ensure_session()
                 if not session:
                     return "failed_file"
-        except SSLError:
-            return "failed_ssl"
-        except ConnectionError:
-            return "failed_connection"
-        except AuthorizationError:
-            return "failed_auth"
-        except (UnknownFileId, InvalidFile, InvalidZipFile):
-            return "failed_file"
+        except (
+            SSLError,
+            ConnectionError,
+            AuthorizationError,
+            UnknownFileId,
+            InvalidFile,
+            InvalidZipFile,
+        ) as err:
+            return classify_error(err)
         return None
