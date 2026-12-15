@@ -29,7 +29,7 @@ DATA_SCHEMA = vol.Schema(
         vol.Required(CONFIG_ENDPOINT): str,
         vol.Required(CONFIG_PASSWORD): str,
         vol.Required(CONFIG_FILE): str,
-        vol.Required(CONFIG_UNIT, default="€"): str,
+        vol.Required(CONFIG_UNIT, default="$"): str,
         vol.Required(CONFIG_SKIP_VALIDATE_CERT, default=False): bool,
         vol.Optional(CONFIG_CERT): str,
         vol.Optional(CONFIG_ENCRYPT_PASSWORD): str,

@@ -28,7 +28,7 @@ async def async_setup_entry(
     entry_data = hass.data[DOMAIN][config_entry.entry_id]
     coordinator: ActualBudgetCoordinator = entry_data["coordinator"]
     unique_source_id: str = entry_data["unique_source_id"]
-    unit = config_entry.data.get(CONFIG_UNIT, "€")
+    unit = config_entry.data.get(CONFIG_UNIT, "$")
     prefix = config_entry.data.get(CONFIG_PREFIX)
 
     entities: list[SensorEntity] = [
