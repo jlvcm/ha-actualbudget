@@ -19,6 +19,15 @@ from .coordinator import ActualBudgetCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
+# HA only applies locale currency formatting (symbol prefix, decimals) when
+# the unit is an ISO 4217 code, so translate common symbols users may have
+# entered in older config entries.
+SYMBOL_TO_ISO = {"$": "USD", "€": "EUR", "£": "GBP", "¥": "JPY"}
+
+
+def normalize_unit(unit: str) -> str:
+    return SYMBOL_TO_ISO.get(unit, unit)
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -29,7 +38,7 @@ async def async_setup_entry(
     entry_data = hass.data[DOMAIN][config_entry.entry_id]
     coordinator: ActualBudgetCoordinator = entry_data["coordinator"]
     unique_source_id: str = entry_data["unique_source_id"]
-    unit = config_entry.data.get(CONFIG_UNIT, "$")
+    unit = normalize_unit(config_entry.data.get(CONFIG_UNIT, "USD"))
     prefix = config_entry.data.get(CONFIG_PREFIX)
 
     entities: list[SensorEntity] = [
@@ -65,6 +74,7 @@ class ActualBudgetAccountSensor(CoordinatorEntity[ActualBudgetCoordinator], Sens
 
     _attr_device_class = SensorDeviceClass.MONETARY
     _attr_state_class = SensorStateClass.TOTAL
+    _attr_suggested_display_precision = 2
     _attr_icon = DEFAULT_ICON
 
     def __init__(
@@ -129,6 +139,7 @@ class ActualBudgetBudgetSensor(CoordinatorEntity[ActualBudgetCoordinator], Senso
 
     _attr_device_class = SensorDeviceClass.MONETARY
     _attr_state_class = SensorStateClass.TOTAL
+    _attr_suggested_display_precision = 2
     _attr_icon = DEFAULT_ICON
 
     def __init__(
@@ -300,6 +311,7 @@ class ActualBudgetNetWorthSensor(
 
     _attr_device_class = SensorDeviceClass.MONETARY
     _attr_state_class = SensorStateClass.TOTAL
+    _attr_suggested_display_precision = 2
     _attr_icon = DEFAULT_ICON
 
     def __init__(
@@ -373,6 +385,7 @@ class ActualBudgetMonthTotalSensor(
 
     _attr_device_class = SensorDeviceClass.MONETARY
     _attr_state_class = SensorStateClass.TOTAL
+    _attr_suggested_display_precision = 2
     _attr_icon = DEFAULT_ICON
 
     def __init__(

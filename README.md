@@ -49,6 +49,7 @@ Note: If this is not in HACS yet, you can add this repository manually.
 | Password      | Yes       | The password of the Actual Budget API |
 | Encrypt Password | No    | The password to decrypt the Actual Budget file (if set) |
 | File          | Yes       | The file id of the Actual Budget file |
+| Unit          | Yes       | Currency as an ISO 4217 code (e.g. `USD`, `EUR`) so Home Assistant applies currency formatting; common symbols like `$` are translated automatically |
 | Cert          | No        | The certificate to use for the connection, you can set it as 'SKIP' to ignore certificate validation|
 
 Example:
