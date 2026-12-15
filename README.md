@@ -13,6 +13,7 @@ Note: It's a work in progress, it should work but it may have some bugs and brea
 - Aggregate sensors: net worth (with on/off-budget totals), total budgeted this month, total spent this month, overspent category count
 - Connection health binary sensor (problem state with error classification, reconnect count, update interval and last update duration as attributes)
 - Last successful sync and last sync attempt timestamp sensors, so silent staleness is easy to alert on
+- Recent transactions sensor exposing the latest transactions (date, payee, account, amount, category, notes) as attributes for ledger cards
 - `actualbudget.bank_sync` and `actualbudget.budget_sync` actions to trigger syncs on demand
 
 # Installation

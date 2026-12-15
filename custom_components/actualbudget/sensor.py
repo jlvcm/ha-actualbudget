@@ -13,6 +13,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .actualbudget import RECENT_TRANSACTIONS_DAYS
 from .const import CONFIG_PREFIX, CONFIG_UNIT, DEFAULT_ICON, DOMAIN
 from .coordinator import ActualBudgetCoordinator
 
@@ -42,6 +43,9 @@ async def async_setup_entry(
             coordinator, unit, unique_source_id, prefix, "spent"
         ),
         ActualBudgetOverspentSensor(coordinator, unique_source_id, prefix),
+        ActualBudgetRecentTransactionsSensor(
+            coordinator, unit, unique_source_id, prefix
+        ),
     ]
     data = coordinator.data
     if data is not None:
@@ -462,3 +466,75 @@ class ActualBudgetOverspentSensor(
         if overspent is None:
             return {}
         return {"categories": overspent}
+
+
+class ActualBudgetRecentTransactionsSensor(
+    CoordinatorEntity[ActualBudgetCoordinator], SensorEntity
+):
+    """Most recent transactions across all accounts.
+
+    The state is the newest transaction date; the ``transactions`` attribute
+    holds a list of the latest entries (newest first) with date, payee,
+    account, amount, category, notes and cleared/pending/transfer flags.
+    Designed to be rendered as a ledger with a markdown or template card.
+    """
+
+    _attr_icon = "mdi:format-list-bulleted"
+
+    def __init__(
+        self,
+        coordinator: ActualBudgetCoordinator,
+        unit: str,
+        unique_source_id: str,
+        prefix: str | None,
+    ) -> None:
+        super().__init__(coordinator)
+        self._unit = unit
+        base_name = "recent_transactions"
+        self._attr_name = f"{prefix}_{base_name}" if prefix else base_name
+        if prefix:
+            self._attr_unique_id = (
+                f"{DOMAIN}-{unique_source_id}-{prefix}-recent-transactions".lower()
+            )
+        else:
+            self._attr_unique_id = (
+                f"{DOMAIN}-{unique_source_id}-recent-transactions".lower()
+            )
+
+    def _transactions(self) -> list | None:
+        data = self.coordinator.data
+        if data is None:
+            return None
+        return data.recent_transactions
+
+    @property
+    def native_value(self) -> str | None:
+        transactions = self._transactions()
+        if transactions is None:
+            return None
+        return transactions[0].date if transactions else "none"
+
+    @property
+    def extra_state_attributes(self) -> Dict[str, Union[str, int, list, None]]:
+        transactions = self._transactions()
+        if transactions is None:
+            return {}
+        return {
+            "transactions": [
+                {
+                    "date": t.date,
+                    "payee": t.payee,
+                    "account": t.account,
+                    "amount": t.amount,
+                    "category": t.category,
+                    "notes": t.notes,
+                    "cleared": t.cleared,
+                    "pending": t.pending,
+                    "transfer": t.transfer,
+                }
+                for t in transactions
+            ],
+            "count": len(transactions),
+            "window_days": RECENT_TRANSACTIONS_DAYS,
+            "unit": self._unit,
+        }

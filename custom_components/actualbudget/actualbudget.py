@@ -25,6 +25,7 @@ from actual.queries import (
     get_accounts,
     get_budgets,
     get_category,
+    get_transactions,
 )
 from requests.exceptions import ConnectionError, SSLError
 
@@ -34,6 +35,9 @@ from .const import CONFIG_CERT, CONFIG_SKIP_VALIDATE_CERT
 _LOGGER = logging.getLogger(__name__)
 
 SESSION_TIMEOUT = datetime.timedelta(minutes=30)
+
+RECENT_TRANSACTIONS_DAYS = 30
+RECENT_TRANSACTIONS_LIMIT = 25
 
 
 def resolve_cert(data: Mapping[str, Any]) -> str | bool | None:
@@ -88,11 +92,25 @@ def classify_error(err: BaseException) -> str:
 
 
 @dataclass
+class Transaction:
+    date: str
+    payee: str | None
+    account: str | None
+    amount: float
+    category: str | None = None
+    notes: str | None = None
+    cleared: bool = False
+    pending: bool = False
+    transfer: bool = False
+
+
+@dataclass
 class BudgetData:
     """Snapshot of all accounts and budgets at a point in time."""
 
     accounts: Dict[str, Account] = field(default_factory=dict)
     budgets: Dict[str, Budget] = field(default_factory=dict)
+    recent_transactions: List[Transaction] = field(default_factory=list)
 
 
 class ActualBudget:
@@ -227,6 +245,9 @@ class ActualBudget:
                     budget.accumulated_balance = Decimal(0)
 
             data.budgets = budgets_by_name
+            data.recent_transactions = self._fetch_recent_transactions(
+                session, today
+            )
             return data
 
     # -- transaction stats --------------------------------------------------
@@ -260,6 +281,33 @@ class ActualBudget:
             return datetime.datetime.strptime(str(raw), "%Y%m%d").date().isoformat()
         except ValueError:
             return None
+
+    def _fetch_recent_transactions(self, session, today) -> List[Transaction]:
+        """Latest parent transactions across all accounts, newest first."""
+        start = today - datetime.timedelta(days=RECENT_TRANSACTIONS_DAYS)
+        rows = get_transactions(
+            session, start_date=start, is_parent=True, include_deleted=False
+        )[:RECENT_TRANSACTIONS_LIMIT]
+        result = []
+        for txn in rows:
+            try:
+                date_str = txn.get_date().isoformat()
+            except (ValueError, TypeError):
+                date_str = str(txn.date)
+            result.append(
+                Transaction(
+                    date=date_str,
+                    payee=txn.payee.name if txn.payee else None,
+                    account=txn.account.name if txn.account else None,
+                    amount=round((txn.amount or 0) / 100, 2),
+                    category=txn.category.name if txn.category else None,
+                    notes=txn.notes or None,
+                    cleared=bool(txn.cleared),
+                    pending=bool(txn.pending),
+                    transfer=bool(txn.transferred_id),
+                )
+            )
+        return result
 
     # -- sync actions -------------------------------------------------------
 
