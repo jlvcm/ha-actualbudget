@@ -1,0 +1,59 @@
+{
+  "title": "actualbudget",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Iniciar sesión",
+        "description": "Inicia sesión en actualbudget",
+        "data": {
+          "endpoint": "Punto de conexión de actualbudget",
+          "password": "Contraseña",
+          "encrypt_password": "Contraseña de cifrado",
+          "file": "ID del archivo",
+          "skip_validate_cert": "Omitir la validación del certificado",
+          "cert": "Certificado",
+          "unit": "Unidad"
+        },
+        "data_description": {
+          "endpoint": "Punto de conexión del servidor de actualbudget",
+          "password": "Contraseña del servidor de actualbudget",
+          "encrypt_password": "Contraseña para cifrar el archivo de actualbudget",
+          "file": "ID del archivo en el servidor de actualbudget",
+          "cert": "Certificado opcional del servidor de actualbudget",
+          "unit": "Moneda del servidor de actualbudget"
+        }
+      }
+    },
+    "error": {
+      "failed_to_connect": "No se ha podido conectar",
+      "failed_cert": "No se ha podido conectar: error de certificado",
+      "failed_file": "No se ha podido conectar: ID de archivo no válido",
+      "failed_unknown": "No se ha podido conectar: error desconocido"
+    },
+    "abort": {
+      "already_configured": "El dispositivo ya está configurado"
+    }
+  },
+  "services": {
+    "bank_sync": {
+      "name": "Sincronizar transacciones",
+      "description": "Descarga las últimas transacciones de todas las cuentas bancarias vinculadas y las inserta en Actual Budget.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Instancia de Actual Budget",
+          "description": "Selecciona la instancia de Actual Budget en la que ejecutar la sincronización bancaria."
+        }
+      }
+    },
+    "budget_sync": {
+      "name": "Sincronizar presupuestos",
+      "description": "Descarga el archivo de presupuesto más reciente del servidor y actualiza las entidades de tipo sensor.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Instancia de Actual Budget",
+          "description": "Selecciona la instancia de Actual Budget en la que ejecutar la sincronización del presupuesto."
+        }
+      }
+    }
+  }
+}
