@@ -1,0 +1,59 @@
+{
+  "title": "actualbudget",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Hasi saioa",
+        "description": "Hasi saioa actualbudget-en",
+        "data": {
+          "endpoint": "actualbudget-en amaiera-puntua",
+          "password": "Pasahitza",
+          "encrypt_password": "Zifratze-pasahitza",
+          "file": "Fitxategiaren IDa",
+          "skip_validate_cert": "Saltatu ziurtagiriaren baliozkotzea",
+          "cert": "Ziurtagiria",
+          "unit": "Unitatea"
+        },
+        "data_description": {
+          "endpoint": "actualbudget zerbitzariaren amaiera-puntua",
+          "password": "actualbudget zerbitzariaren pasahitza",
+          "encrypt_password": "actualbudget fitxategia zifratzeko pasahitza",
+          "file": "actualbudget zerbitzariko fitxategiaren IDa",
+          "cert": "actualbudget zerbitzariaren aukerako ziurtagiria",
+          "unit": "actualbudget zerbitzariaren moneta"
+        }
+      }
+    },
+    "error": {
+      "failed_to_connect": "Ezin izan da konektatu",
+      "failed_cert": "Ezin izan da konektatu: ziurtagiri-errorea",
+      "failed_file": "Ezin izan da konektatu: fitxategi-ID baliogabea",
+      "failed_unknown": "Ezin izan da konektatu: errore ezezaguna"
+    },
+    "abort": {
+      "already_configured": "Gailua dagoeneko konfiguratuta dago"
+    }
+  },
+  "services": {
+    "bank_sync": {
+      "name": "Sinkronizatu transakzioak",
+      "description": "Lotutako banku-kontu guztietako azken transakzioak deskargatzen ditu eta Actual Budget-en txertatzen ditu.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Actual Budget instantzia",
+          "description": "Hautatu banku-sinkronizazioa egiteko Actual Budget instantzia."
+        }
+      }
+    },
+    "budget_sync": {
+      "name": "Sinkronizatu aurrekontuak",
+      "description": "Zerbitzaritik aurrekontu-fitxategi berriena deskargatzen du eta sentsore-entitateak eguneratzen ditu.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Actual Budget instantzia",
+          "description": "Hautatu aurrekontu-sinkronizazioa egiteko Actual Budget instantzia."
+        }
+      }
+    }
+  }
+}
